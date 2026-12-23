@@ -1307,6 +1307,22 @@ fn features(ui: &mut Ui, app: &App, th: &Theme, s: &mut Settings, clear_history:
         );
     }
 
+    #[cfg(windows)]
+    {
+        section_heading(ui, th, "Explorador");
+        row_with_desc(
+            ui,
+            app,
+            th,
+            "Abrir en Void desde el Explorador",
+            "Agrega «Abrir en Void» al menú del clic derecho sobre una carpeta o su fondo.",
+            |ui| switch(ui, th, &mut s.explorer_menu, Id::new("set_explorer_menu")),
+        );
+        if let Some(err) = app.explorer_menu_error.as_deref() {
+            ui.label(egui::RichText::new(err).color(th.error()).font(inter(app, 0.0)));
+        }
+    }
+
     section_heading(ui, th, "Avisos");
 
     row_with_desc(
@@ -2161,6 +2177,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, rect: egui::Rect) {
         || s.allow_osc52 != app.settings.allow_osc52
         || s.editor_command != app.settings.editor_command
         || s.quake_enabled != app.settings.quake_enabled
+        || s.explorer_menu != app.settings.explorer_menu
         || s.quake_hotkey != app.settings.quake_hotkey
         || s.quake_dropdown != app.settings.quake_dropdown
         || s.protector_activo != app.settings.protector_activo
@@ -2175,6 +2192,19 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, rect: egui::Rect) {
         }
         let old = std::mem::replace(&mut app.settings, s);
         app.apply_quake_settings(&old, &ctx);
+        #[cfg(windows)]
+        if app.settings.explorer_menu != old.explorer_menu {
+            let res = if app.settings.explorer_menu {
+                crate::explorer_menu::activar()
+            } else {
+                crate::explorer_menu::desactivar()
+            };
+            // Si falla, el interruptor vuelve a lo que de verdad hay en el registro.
+            app.explorer_menu_error = res.err();
+            if app.explorer_menu_error.is_some() {
+                app.settings.explorer_menu = old.explorer_menu;
+            }
+        }
         if changed_font || changed_adapt || changed_contrast || changed_line_height {
             app.clear_output_caches();
         }

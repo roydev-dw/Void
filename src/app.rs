@@ -404,6 +404,9 @@ pub struct App {
     pending_workspaces: HashMap<String, u64>,
     /// Atajo global del terminal desplegable (`None` si no se pudo registrar).
     pub quake: Option<crate::quake::Quake>,
+    /// Último fallo al escribir el menú del Explorador (se muestra bajo el interruptor).
+    #[cfg(windows)]
+    pub explorer_menu_error: Option<String>,
     /// Protector de pantalla por inactividad.
     pub protector: crate::protector::State,
 }
@@ -560,12 +563,19 @@ impl App {
             approvals: ApprovalQueue::default(),
             pending_workspaces: HashMap::new(),
             quake: None,
+            #[cfg(windows)]
+            explorer_menu_error: None,
             protector: crate::protector::State::new(),
         };
         // Las capturas (y el modo de solo lectura, que es una captura) no
         // abren el servidor de control.
         if app.screenshot.is_none() {
             app.control = crate::control::server::start(cc.egui_ctx.clone()).ok();
+            // Tras una actualización la ruta del exe puede haber cambiado.
+            #[cfg(windows)]
+            if app.settings.explorer_menu {
+                crate::explorer_menu::reparar_en_segundo_plano();
+            }
             // La skill de Claude sigue a la versión de Void (solo si ya estaba instalada).
             std::thread::spawn(|| {
                 if let Some(home) = dirs::home_dir() {
@@ -1462,6 +1472,19 @@ impl App {
         id
     }
 
+    /// Abre una pestaña en `ruta` (si es un archivo, en su carpeta) y trae la
+    /// ventana al frente, también si estaba oculta. La usan el Servicio de
+    /// macOS y `--open-dir` (Explorador de Windows).
+    pub fn abrir_carpeta(&mut self, ctx: &egui::Context, ruta: &std::path::Path) -> Result<u64, String> {
+        let dir = if ruta.is_file() { ruta.parent().unwrap_or(ruta) } else { ruta };
+        let dir = proto::canonical_dir(&dir.to_string_lossy())?;
+        let id = self.spawn_tab(ctx, PathBuf::from(dir), true);
+        #[cfg(target_os = "macos")]
+        Self::activate_app();
+        self.show_quake(ctx);
+        Ok(id)
+    }
+
     /// Activa la pestaña `id` y, si está en un workspace, la vuelve la activa
     /// de ese grupo.
     fn focus_tab_id(&mut self, id: u64) {
@@ -1670,7 +1693,8 @@ impl App {
             Request::Read { tab, .. } | Request::Close { tab } => {
                 if self.tab_index(*tab).is_some() { Ok(()) } else { Err(missing(*tab)) }
             }
-            Request::List => Ok(()),
+            // `abrir_carpeta` valida la ruta (y acepta archivos).
+            Request::List | Request::OpenDir { .. } => Ok(()),
         }
     }
 
@@ -1718,7 +1742,7 @@ impl App {
                 let cmd = self.ctl_pane(*tab).and_then(Self::running_command);
                 (cmd.is_some(), cmd)
             }
-            Request::Tab { .. } | Request::List => (false, None),
+            Request::Tab { .. } | Request::List | Request::OpenDir { .. } => (false, None),
         };
         if !needs_confirmation(req, tab_running) {
             return None;
@@ -1744,7 +1768,7 @@ impl App {
                 target: self.existing_tab_target(*tab),
             },
             // `needs_confirmation` nunca pide aprobación para estos.
-            Request::List | Request::Read { .. } => return None,
+            Request::List | Request::Read { .. } | Request::OpenDir { .. } => return None,
         })
     }
 
@@ -1857,6 +1881,10 @@ impl App {
                 self.dirty = true;
                 proto::ok(json!({ "tab": id }))
             }
+            Request::OpenDir { cwd } => match self.abrir_carpeta(ctx, std::path::Path::new(&cwd)) {
+                Ok(id) => proto::ok(json!({ "tab": id })),
+                Err(e) => proto::err(&e),
+            },
             Request::Run { tab, command } => {
                 let Some(ti) = self.tab_index(tab) else { return proto::err(&format!("No existe la pestaña {tab}")) };
                 let pid = self.tabs[ti].focused;
@@ -2914,6 +2942,12 @@ impl eframe::App for App {
             crate::quake::SHOWN => self.show_quake(ctx),
             crate::quake::BY_FOCUS => self.toggle_quake(ctx),
             _ => {}
+        }
+        #[cfg(target_os = "macos")]
+        for ruta in crate::macos_services::tomar_rutas() {
+            if let Err(e) = self.abrir_carpeta(ctx, &ruta) {
+                eprintln!("{e}");
+            }
         }
         self.pump_all(ctx);
         self.clear_seen_finish_marks(ctx);

@@ -21,6 +21,10 @@ pub enum Request {
     List,
     Read { tab: u64, lines: usize },
     Close { tab: u64 },
+    /// Solo abre una pestaña en una carpeta existente, sin aprobación: la usa
+    /// `--open-dir` (menú del Explorador), donde el clic del usuario es el
+    /// permiso. Sin comando, título ni workspace; no está en `ctl`.
+    OpenDir { cwd: String },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

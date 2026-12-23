@@ -1,5 +1,10 @@
 # Novedades de Void
 
+## 0.2.13
+
+- macOS: clic derecho sobre una carpeta en Finder → «Nueva pestaña de Void en la carpeta» (en Servicios). Funciona con Void abierto o cerrado.
+- Windows: «Abrir en Void» en el clic derecho del Explorador, sobre una carpeta o su fondo. Se activa en Configuración → Funciones.
+
 ## 0.2.12
 
 - Los comandos que piden contraseña (mongosh, ssh) ya no reciben un Enter de más al pegarlos con un salto al final.

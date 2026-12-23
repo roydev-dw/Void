@@ -13,12 +13,15 @@ mod closed_tabs;
 mod cmdcheck;
 mod context;
 mod control;
+mod explorer_menu;
 mod fonts;
 mod git;
 mod icons;
 mod limits;
 mod links;
 mod listnav;
+#[cfg(target_os = "macos")]
+mod macos_services;
 #[cfg(target_os = "macos")]
 mod macos_titlebar;
 mod model;
@@ -51,6 +54,31 @@ unsafe extern "system" {
     fn AttachConsole(pid: u32) -> i32;
 }
 
+// Deja que la app ya abierta pase al frente cuando le llega el pedido.
+#[cfg(windows)]
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn AllowSetForegroundWindow(pid: u32) -> i32;
+}
+
+/// `--open-dir <ruta>`: si hay una instancia abierta le pasa la carpeta y
+/// devuelve el código de salida; con `None` hay que arrancar la app normal.
+fn reenviar_open_dir(dir: &std::path::Path) -> Option<i32> {
+    let info_path = control::server::latest_file();
+    #[cfg(windows)]
+    if let Some(pid) = control::client::app_pid(&info_path) {
+        unsafe {
+            AllowSetForegroundWindow(pid);
+        }
+    }
+    let req = control::proto::Request::OpenDir { cwd: dir.to_string_lossy().into_owned() };
+    match control::client::send(&info_path, &req) {
+        Ok(resp) => Some(control::client::exit_code_for(&resp)),
+        Err((1, msg)) if msg == control::client::CLOSED => None,
+        Err((code, _)) => Some(code),
+    }
+}
+
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     // Modo cliente (`void-rift ctl …`): habla con la app abierta y sale; no crea ventana.
@@ -81,6 +109,19 @@ fn main() -> eframe::Result<()> {
         notify::send_system_notification(&notify::notification_content(&sample, Some("terminal-studio")));
         std::thread::sleep(std::time::Duration::from_secs(3));
         return Ok(());
+    }
+
+    // Menú del Explorador: abre una pestaña en la carpeta indicada.
+    let open_dir = args.iter().position(|a| a == "--open-dir").and_then(|i| args.get(i + 1)).map(|raw| {
+        #[cfg(windows)]
+        let raw = &explorer_menu::ruta_de_argumento(raw);
+        let cwd = std::env::current_dir().unwrap_or_default();
+        control::proto::resolve_cwd(raw, &cwd, &dirs::home_dir().unwrap_or_default())
+    });
+    if let Some(dir) = &open_dir {
+        if let Some(code) = reenviar_open_dir(dir) {
+            std::process::exit(code);
+        }
     }
 
     let screenshot = args
@@ -289,8 +330,16 @@ fn main() -> eframe::Result<()> {
         "Void",
         options,
         Box::new(move |cc| {
+            // Lo antes posible: con la app cerrada, macOS la lanza y luego entrega el Servicio.
+            #[cfg(target_os = "macos")]
+            macos_services::registrar(&cc.egui_ctx);
             fonts::install(&cc.egui_ctx);
             let mut app = app::App::new(cc, screenshot, run_cmds, debug_picker, settings_scroll);
+            if let Some(dir) = &open_dir {
+                if let Err(e) = app.abrir_carpeta(&cc.egui_ctx, dir) {
+                    eprintln!("{e}");
+                }
+            }
             app.debug_overlay = debug_overlay;
             app.debug_overlay_text = overlay_text;
             app.debug_keys = debug_keys;

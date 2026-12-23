@@ -1023,6 +1023,9 @@ pub struct Settings {
     /// Terminal desplegable: registrar el atajo global y alternar la ventana.
     #[serde(default)]
     pub quake_enabled: bool,
+    /// Windows: entrada «Abrir en Void» en el menú del Explorador. Apagada de fábrica.
+    #[serde(default)]
+    pub explorer_menu: bool,
     /// Atajo global del terminal desplegable ("Alt+Space" por defecto).
     #[serde(default)]
     pub quake_hotkey: String,
@@ -1152,6 +1155,7 @@ impl Default for Settings {
             allow_osc52: true,
             editor_command: default_editor_command(),
             quake_enabled: true,
+            explorer_menu: false,
             quake_hotkey: "Alt+Space".into(),
             quake_dropdown: false,
             protector_activo: true,
@@ -1551,6 +1555,15 @@ mod tests {
         assert!(s.claude_limits);
         let s: Settings = serde_json::from_str(r#"{"claude_limits":false}"#).unwrap();
         assert!(!s.claude_limits);
+    }
+
+    #[test]
+    fn menu_del_explorador_apagado_por_defecto_y_en_ajustes_viejos() {
+        assert!(!Settings::default().explorer_menu);
+        let s: Settings = serde_json::from_str(r#"{"theme":"Void"}"#).unwrap();
+        assert!(!s.explorer_menu);
+        let s: Settings = serde_json::from_str(r#"{"explorer_menu":true}"#).unwrap();
+        assert!(s.explorer_menu);
     }
 
     #[test]

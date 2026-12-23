@@ -15,6 +15,8 @@ pub fn needs_confirmation(req: &Request, tab_running: bool) -> bool {
         Request::Run { .. } => true,
         Request::Close { .. } => tab_running,
         Request::List | Request::Read { .. } => false,
+        // Sin comando: solo una carpeta que ya existe y que el usuario eligió con un clic.
+        Request::OpenDir { .. } => false,
     }
 }
 
@@ -137,6 +139,7 @@ mod tests {
         assert!(!needs_confirmation(&Request::Close{tab:1}, false));
         assert!(!needs_confirmation(&Request::List, false));
         assert!(!needs_confirmation(&Request::Read{tab:1,lines:40}, true));
+        assert!(!needs_confirmation(&Request::OpenDir{cwd:"/a".into()}, false));
     }
 
     #[test]

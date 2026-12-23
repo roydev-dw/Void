@@ -9,7 +9,7 @@ use std::time::Duration;
 
 const READ_TIMEOUT: Duration = Duration::from_secs(130);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
-const CLOSED: &str = "Void no está abierto";
+pub const CLOSED: &str = "Void no está abierto";
 
 pub fn exit_code_for(resp: &serde_json::Value) -> i32 {
     if resp["ok"].as_bool() == Some(true) {
@@ -44,6 +44,14 @@ pub fn send(info_path: &Path, req: &Request) -> Result<serde_json::Value, (i32, 
         return Err((3, "sin respuesta".to_string()));
     }
     serde_json::from_str(resp.trim()).map_err(|_| (1, "respuesta inválida".to_string()))
+}
+
+/// Pid de la app abierta según `control.json` (Windows lo necesita para
+/// `AllowSetForegroundWindow` antes de pedirle que pase al frente).
+#[cfg(windows)]
+pub fn app_pid(info_path: &Path) -> Option<u32> {
+    let raw = std::fs::read_to_string(info_path).ok()?;
+    serde_json::from_str::<ControlInfo>(&raw).ok().map(|i| i.pid)
 }
 
 pub fn run_cli(args: &[String]) -> i32 {

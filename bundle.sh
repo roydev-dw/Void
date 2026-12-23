@@ -45,6 +45,18 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSServices</key>
+  <array>
+    <dict>
+      <key>NSMenuItem</key>
+      <dict><key>default</key><string>Nueva pestaña de Void en la carpeta</string></dict>
+      <key>NSMessage</key><string>openTab</string>
+      <key>NSRequiredContext</key>
+      <dict><key>NSTextContent</key><string>FilePath</string></dict>
+      <key>NSSendTypes</key>
+      <array><string>NSFilenamesPboardType</string><string>public.plain-text</string></array>
+    </dict>
+  </array>
 </dict>
 </plist>
 PLIST
