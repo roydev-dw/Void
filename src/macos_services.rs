@@ -10,7 +10,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol};
 use objc2::{AnyThread, MainThreadMarker, define_class, msg_send};
 use objc2_app_kit::{NSApplication, NSPasteboard};
-use objc2_foundation::NSString;
+use objc2_foundation::{NSString, NSURL};
 
 static COLA: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 static CONTEXTO: OnceLock<egui::Context> = OnceLock::new();
@@ -49,19 +49,21 @@ pub fn rutas_desde_texto(texto: &str) -> Vec<PathBuf> {
     texto.lines().filter_map(ruta_desde_texto).collect()
 }
 
+/// Una URL `file://` del pasteboard → ruta real. Finder entrega URLs de
+/// referencia (`file:///.file/id=…`), que solo macOS sabe resolver.
+fn ruta_de_url(texto: &NSString) -> Option<PathBuf> {
+    let url = NSURL::URLWithString(texto)?;
+    let ruta = url.filePathURL()?.path()?;
+    Some(PathBuf::from(ruta.to_string()))
+}
+
 /// Rutas del pasteboard: URLs de archivo de cada elemento o, si no hay, el
 /// texto plano.
 fn rutas_del_pasteboard(pb: &NSPasteboard) -> Vec<PathBuf> {
     let url = NSString::from_str("public.file-url");
     let mut rutas: Vec<PathBuf> = pb
         .pasteboardItems()
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|i| i.stringForType(&url))
-                .filter_map(|s| ruta_desde_texto(&s.to_string()))
-                .collect()
-        })
+        .map(|items| items.iter().filter_map(|i| i.stringForType(&url)).filter_map(|s| ruta_de_url(&s)).collect())
         .unwrap_or_default();
     if rutas.is_empty() {
         if let Some(texto) = pb.stringForType(&NSString::from_str("public.utf8-plain-text")) {
@@ -153,6 +155,20 @@ mod tests {
         assert_eq!(ruta_desde_texto("file:///tmp/%zz"), None);
         assert_eq!(ruta_desde_texto("file:///tmp/%"), None);
         assert_eq!(ruta_desde_texto("file:///tmp/%FF"), None);
+    }
+
+    // Finder no entrega la ruta: entrega `file:///.file/id=…`.
+    #[test]
+    fn url_de_referencia_de_finder_se_resuelve() {
+        let d = std::env::temp_dir().join(format!("void-servicio-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let real = std::fs::canonicalize(&d).unwrap();
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&real.to_string_lossy()));
+        let referencia = url.fileReferenceURL().unwrap().absoluteString().unwrap();
+        assert!(referencia.to_string().starts_with("file:///.file/id="));
+        assert_eq!(ruta_de_url(&referencia), Some(real));
+        assert_eq!(ruta_de_url(&NSString::from_str("file:///tmp/a%20b")), Some(PathBuf::from("/tmp/a b")));
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

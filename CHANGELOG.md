@@ -1,5 +1,9 @@
 # Novedades de Void
 
+## 0.2.14
+
+- macOS: «Nueva pestaña de Void en la carpeta» desde Finder ahora abre la pestaña en la carpeta elegida (en 0.2.13 solo abría Void).
+
 ## 0.2.13
 
 - macOS: clic derecho sobre una carpeta en Finder → «Nueva pestaña de Void en la carpeta» (en Servicios). Funciona con Void abierto o cerrado.

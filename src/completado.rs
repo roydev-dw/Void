@@ -18,12 +18,12 @@ fn es_separador(c: char, windows: bool) -> bool {
     c == '/' || (windows && c == '\\')
 }
 
-/// Ruta absoluta: la del sistema, una que empieza por separador o, en Windows, `C:`.
+/// Ruta absoluta: empieza por separador o, en Windows, por `C:`. Solo depende
+/// de `windows`, no del sistema donde corre (los tests prueban los dos modos).
 fn es_absoluta(s: &str, windows: bool) -> bool {
     let mut cs = s.chars();
     let primero = cs.next();
-    Path::new(s).is_absolute()
-        || primero.is_some_and(|c| es_separador(c, windows))
+    primero.is_some_and(|c| es_separador(c, windows))
         || (windows && primero.is_some_and(|c| c.is_ascii_alphabetic()) && cs.next() == Some(':'))
 }
 
@@ -207,7 +207,7 @@ mod tests {
     fn archivo_unico_anade_espacio_y_espacios_se_escapan() {
         let d = tmp("archivo");
         toca(&d, "mi nota.txt");
-        let c = candidatos("cat mi", &d, None, &[]);
+        let c = candidatos_en("cat mi", &d, None, &[], false);
         assert_eq!(c.items, ["mi\\ nota.txt"]);
         assert_eq!(aplicar("cat mi", &c).0, "cat mi\\ nota.txt ");
         std::fs::remove_dir_all(&d).unwrap();
