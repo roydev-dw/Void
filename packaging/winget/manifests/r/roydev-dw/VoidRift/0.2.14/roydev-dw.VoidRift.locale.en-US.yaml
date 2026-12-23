@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+PackageIdentifier: roydev-dw.VoidRift
+PackageVersion: 0.2.14
+PackageLocale: en-US
+Publisher: roydev-dw
+PublisherUrl: https://github.com/roydev-dw
+PackageName: Void
+PackageUrl: https://github.com/roydev-dw/void-rift-releases
+License: MIT
+LicenseUrl: https://github.com/roydev-dw/void-rift-releases/blob/main/LICENSE
+ShortDescription: A simple block-based terminal for everyday use, inspired by Warp
+ReleaseNotesUrl: https://github.com/roydev-dw/void-rift-releases/releases/tag/v0.2.14
+Tags:
+  - terminal
+  - terminal-emulator
+  - rust
+  - egui
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0
